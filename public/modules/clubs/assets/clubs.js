@@ -1,8 +1,9 @@
 /* FCIT Student Hub — Team A3 Student Clubs
- * Public pages: club directory (index.html) and club profile (club.html).
- * All data comes from ../../api/clubs.php with fetch() + JSON.
- * Text from the database is always inserted with textContent (never innerHTML)
- * so club names/posts cannot inject HTML.
+ Public pages: club directory (index.html) and club profile (club.html).
+ Shared helpers here are also used by manage.js.
+ All data comes from ../../api/clubs.php with fetch() + JSON.
+ Text from the database is always inserted with textContent (never innerHTML)
+ so club names/posts cannot inject HTML.
  */
 'use strict';
 
@@ -27,8 +28,40 @@ async function apiGet(params, signal) {
   } catch (e) {
     throw new Error('The server returned an invalid response.');
   }
-  if (!body.success) throw new Error(body.message || 'Request failed.');
+  if (!body.success) {
+    const error = new Error(body.message || 'Request failed.');
+    error.status = response.status;
+    throw error;
+  }
   return body.data;
+}
+
+/** POST a JSON action to the clubs API with the CSRF token. Throws an Error (with .status) on failure. */
+async function apiPost(payload, csrfToken) {
+  const response = await fetch(CLUBS_API, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-CSRF-Token': csrfToken,
+    },
+    body: JSON.stringify(payload),
+  });
+  let body;
+  try {
+    body = await response.json();
+  } catch (e) {
+    const error = new Error('The server returned an invalid response.');
+    error.status = response.status;
+    throw error;
+  }
+  if (!body.success) {
+    const error = new Error(body.message || 'Request failed.');
+    error.status = response.status;
+    throw error;
+  }
+  return body;
 }
 
 /** Current signed-in user + CSRF token, or null for visitors. */
@@ -79,6 +112,19 @@ function safeUrl(value) {
   } catch (e) {
     return null;
   }
+}
+
+/** Fill a banner element: focus-area gradient, plus the club's image when it loads. */
+function fillBanner(container, club) {
+  container.replaceChildren();
+  container.dataset.category = club.category || '';
+  container.classList.remove('has-image');
+  const src = safeUrl(club.banner_url);
+  if (!src || !src.startsWith('https://')) return;
+  const img = el('img', { src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+  img.addEventListener('load', () => container.classList.add('has-image'));
+  img.addEventListener('error', () => img.remove()); // broken link: keep the gradient banner
+  container.append(img);
 }
 
 /** Return a fragment where matches of `query` are wrapped in <mark> (safe: text nodes only). */
@@ -195,7 +241,10 @@ function initDirectory() {
 
   function clubCard(club, query) {
     const postLabel = club.post_count === 1 ? '1 update' : club.post_count + ' updates';
+    const banner = el('div', { class: 'club-banner card-banner', 'aria-hidden': 'true' });
+    fillBanner(banner, club);
     return el('a', { class: 'module-card club-card', href: 'club.html?id=' + encodeURIComponent(club.id) }, [
+      banner,
       el('div', { class: 'card-top' }, [
         el('span', { class: 'club-avatar', 'aria-hidden': 'true', text: initials(club.name) }),
         el('span', { class: 'badge' }, [highlight(club.category, query)]),
@@ -302,7 +351,14 @@ function initDirectory() {
 function initProfile() {
   const errorState = document.getElementById('errorState');
   const body = document.getElementById('profileBody');
+  const interestPanel = document.getElementById('interestPanel');
+  const interestBody = document.getElementById('interestBody');
+  const interestCount = document.getElementById('interestCount');
   const id = new URLSearchParams(window.location.search).get('id');
+
+  let club = null;
+  let session = null;
+  let interestTotal = 0;
 
   function showError(message) {
     document.getElementById('clubName').textContent = 'Club not available';
@@ -328,10 +384,150 @@ function initProfile() {
     ]);
   }
 
+  /* ---------- Membership interest ---------- */
+
+  function renderInterestCount() {
+    interestCount.textContent = interestTotal === 0
+      ? 'Be the first to show interest.'
+      : interestTotal === 1 ? '1 student is interested.' : interestTotal + ' students are interested.';
+  }
+
+  function notice(text, tone = '') {
+    return el('div', { class: 'interest-notice ' + tone, role: 'status', text });
+  }
+
+  function renderInterestForm(errorText = '') {
+    const textarea = el('textarea', {
+      id: 'interestMessage', name: 'message', rows: '3', maxlength: '300',
+      placeholder: 'Optional: tell the club what you are interested in',
+    });
+    const counter = el('span', { text: '0' });
+    const error = el('small', { class: 'field-error', role: 'alert', text: errorText });
+    const button = el('button', { type: 'submit', class: 'button solid', text: 'I’m interested' });
+    const form = el('form', { class: 'interest-form', novalidate: true }, [
+      el('div', { class: 'field' }, [
+        el('label', { for: 'interestMessage', text: 'Message to the coordinator' }),
+        textarea,
+        el('div', { class: 'field-foot' }, [error, el('small', { class: 'field-hint' }, [counter, '/300'])]),
+      ]),
+      button,
+    ]);
+
+    textarea.addEventListener('input', () => {
+      counter.textContent = String(textarea.value.length);
+      error.textContent = '';
+      textarea.classList.remove('invalid');
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const message = textarea.value.trim();
+      if (message.length > 300) {
+        error.textContent = 'Message must be 300 characters or less.';
+        textarea.classList.add('invalid');
+        textarea.focus();
+        return;
+      }
+      button.disabled = true;
+      button.textContent = 'Sending…';
+      try {
+        const result = await apiPost({ action: 'submit_interest', club_id: club.id, message }, session.csrf_token);
+        interestTotal += 1;
+        renderInterestCount();
+        renderInterestStatus(result.data.interest, result.message);
+      } catch (err) {
+        button.disabled = false;
+        button.textContent = 'I’m interested';
+        error.textContent = err.status === 401 ? 'Your session ended. Please sign in again.' : err.message;
+      }
+    });
+
+    interestBody.replaceChildren(form);
+  }
+
+  function renderInterestStatus(interest, flash = '') {
+    const nodes = [];
+    if (flash) nodes.push(notice(flash, 'success'));
+
+    if (interest.status === 'new') {
+      nodes.push(el('p', { class: 'interest-state' }, [
+        el('strong', { text: 'Interest sent' }),
+        ' on ' + formatDate(interest.created_at) + '. The coordinator will contact you.',
+      ]));
+    } else if (interest.status === 'contacted') {
+      nodes.push(el('p', { class: 'interest-state' }, [
+        el('strong', { text: 'The club has contacted you' }),
+        ' about joining. Check your demo email.',
+      ]));
+    } else if (interest.status === 'archived') {
+      nodes.push(el('p', { class: 'interest-state', text: 'Your request was closed by the club.' }));
+    }
+    if (interest.message) {
+      nodes.push(el('blockquote', { class: 'interest-message', text: interest.message }));
+    }
+
+    if (interest.status === 'new' || interest.status === 'contacted') {
+      const withdraw = el('button', { type: 'button', class: 'button ghost small', text: 'Withdraw interest' });
+      withdraw.addEventListener('click', async () => {
+        if (!window.confirm('Withdraw your interest in ' + club.name + '?')) return;
+        withdraw.disabled = true;
+        try {
+          const result = await apiPost({ action: 'withdraw_interest', club_id: club.id }, session.csrf_token);
+          interestTotal = Math.max(0, interestTotal - 1);
+          renderInterestCount();
+          renderInterestForm();
+          interestBody.prepend(notice(result.message));
+        } catch (err) {
+          withdraw.disabled = false;
+          interestBody.prepend(notice(err.message, 'error'));
+        }
+      });
+      nodes.push(withdraw);
+    }
+    interestBody.replaceChildren(...nodes);
+  }
+
+  async function loadInterestPanel(data) {
+    interestTotal = data.club.interest_count || 0;
+    renderInterestCount();
+
+    if (club.status !== 'active') {
+      interestPanel.hidden = true;
+      return;
+    }
+    interestPanel.hidden = false;
+
+    session = await getSession();
+    if (!session) {
+      interestBody.replaceChildren(
+        el('p', { class: 'interest-state', text: 'Sign in with your demo account to tell this club you want to join.' }),
+        el('a', { href: '../../auth/login.php', class: 'button soft', text: 'Sign in to join' })
+      );
+      return;
+    }
+    if (data.is_owner) {
+      interestBody.replaceChildren(
+        el('p', { class: 'interest-state', text: 'You coordinate this club. Interested students appear on your management page.' }),
+        el('a', { href: 'manage.php?club_id=' + encodeURIComponent(club.id), class: 'button soft', text: 'View interested students' })
+      );
+      return;
+    }
+    try {
+      const result = await apiGet({ action: 'my_interest', club_id: club.id });
+      const interest = result.interest;
+      if (interest && interest.status !== 'withdrawn') renderInterestStatus(interest);
+      else renderInterestForm();
+    } catch (err) {
+      interestBody.replaceChildren(notice(err.message, 'error'));
+    }
+  }
+
+  /* ---------- Load profile ---------- */
+
   async function loadProfile() {
     try {
       const data = await apiGet({ action: 'detail', id });
-      const club = data.club;
+      club = data.club;
 
       document.title = club.name + ' | FCIT Student Hub';
       document.getElementById('crumbName').textContent = club.name;
@@ -342,6 +538,7 @@ function initProfile() {
       document.getElementById('clubMeta').textContent =
         'Coordinator: ' + club.owner_name + ' · On the hub since ' + formatDate(club.created_at);
       document.getElementById('clubDescription').textContent = club.description;
+      fillBanner(document.getElementById('clubBanner'), club);
 
       const contact = document.getElementById('clubContact');
       const actions = document.getElementById('profileActions');
@@ -371,6 +568,7 @@ function initProfile() {
         data.posts.length === 1 ? '1 post' : data.posts.length + ' posts';
 
       body.hidden = false;
+      loadInterestPanel(data);
     } catch (error) {
       showError(error.message === 'Club not found.' ? 'This club was not found or is archived.' : error.message);
     }

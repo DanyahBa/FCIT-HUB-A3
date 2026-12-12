@@ -1,31 +1,35 @@
-/* 
-=====================================================================
- FCIT Student Hub — Team A3: Student Clubs
- Schema + demo seed data for tables: clubs, club_posts
- CPIT405 academic prototype. Posts are fictional demo content.
-=====================================================================
-*/
+-- =====================================================================
+-- FCIT Student Hub — Team A3: Student Clubs
+-- Schema + demo seed data for tables: clubs, club_posts, club_interests
+-- CPIT405 academic prototype. Posts and interests are fictional demo content.
+--
+-- BEFORE importing this file:
+--   1) database/00_core.sql is imported
+--   2) scripts/seed_demo_users.php has been run (users are looked up by email)
+--
+-- Re-importing this file RESETS only the A3 tables.
+-- =====================================================================
 
 USE fcit_student_hub;
 
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS club_interests;
 DROP TABLE IF EXISTS club_posts;
 DROP TABLE IF EXISTS clubs;
 SET FOREIGN_KEY_CHECKS = 1;
 
-/* 
----------------------------------------------------------------------
- clubs: one row per club. owner_user_id = the club coordinator (users.id)
- status: 'active' (shown publicly) | 'archived' (hidden from directory)
----------------------------------------------------------------------
-*/
-
+-- ---------------------------------------------------------------------
+-- clubs: one row per club. owner_user_id = the club coordinator (users.id)
+-- status: 'active' (shown publicly) | 'archived' (hidden from directory)
+-- banner_url: optional https image from an approved host (checked by the API)
+-- ---------------------------------------------------------------------
 CREATE TABLE clubs (
     id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name          VARCHAR(120) NOT NULL,
     description   TEXT NOT NULL,
     category      VARCHAR(60) NOT NULL,
     contact_url   VARCHAR(255) NULL,
+    banner_url    VARCHAR(500) NULL,
     status        ENUM('active', 'archived') NOT NULL DEFAULT 'active',
     owner_user_id BIGINT UNSIGNED NOT NULL,
     created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -36,13 +40,10 @@ CREATE TABLE clubs (
         REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-/* 
----------------------------------------------------------------------
- club_posts: updates/announcements that belong to one club
- status: 'published' (shown on profile) | 'archived' (hidden)
----------------------------------------------------------------------
-*/
-
+-- ---------------------------------------------------------------------
+-- club_posts: updates/announcements that belong to one club
+-- status: 'published' (shown on profile) | 'archived' (hidden)
+-- ---------------------------------------------------------------------
 CREATE TABLE club_posts (
     id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     club_id        BIGINT UNSIGNED NOT NULL,
@@ -58,13 +59,35 @@ CREATE TABLE club_posts (
         REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-/*
----------------------------------------------------------------------
- Seed clubs. Programming Club is owned by the Club Coordinator demo
- account; the other clubs are owned by the Admin demo account.
- ---------------------------------------------------------------------
-*/
+-- ---------------------------------------------------------------------
+-- club_interests: a signed-in user tells a club they want to join.
+-- One row per (club, user). status:
+--   'new'       sent by the student, not handled yet
+--   'contacted' the coordinator has contacted the student
+--   'archived'  closed by the coordinator
+--   'withdrawn' cancelled by the student (re-submitting reactivates the row)
+-- ---------------------------------------------------------------------
+CREATE TABLE club_interests (
+    id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    club_id    BIGINT UNSIGNED NOT NULL,
+    user_id    BIGINT UNSIGNED NOT NULL,
+    message    VARCHAR(300) NULL,
+    status     ENUM('new', 'contacted', 'archived', 'withdrawn') NOT NULL DEFAULT 'new',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_interest_club_user (club_id, user_id),
+    INDEX idx_interest_club_status (club_id, status),
+    CONSTRAINT fk_interest_club FOREIGN KEY (club_id)
+        REFERENCES clubs(id) ON DELETE CASCADE,
+    CONSTRAINT fk_interest_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ---------------------------------------------------------------------
+-- Seed clubs. Programming Club is owned by the Club Coordinator demo
+-- account; the other clubs are owned by the Admin demo account.
+-- banner_url is left empty: the pages show a focus-area banner instead.
+-- ---------------------------------------------------------------------
 INSERT INTO clubs (name, description, category, contact_url, status, owner_user_id)
 SELECT v.name, v.description, v.category, v.contact_url, 'active', u.id
 FROM (
@@ -106,12 +129,9 @@ FROM (
 ) AS v
 JOIN users u ON u.email = v.owner_email;
 
-/*
----------------------------------------------------------------------
- Seed posts (fictional demo content). Author = the club owner.
----------------------------------------------------------------------
-*/
-
+-- ---------------------------------------------------------------------
+-- Seed posts (fictional demo content). Author = the club owner.
+-- ---------------------------------------------------------------------
 INSERT INTO club_posts (club_id, author_user_id, title, body, status, created_at)
 SELECT c.id, c.owner_user_id, p.title, p.body, p.status, p.created_at
 FROM (
@@ -167,13 +187,30 @@ FROM (
 ) AS p
 JOIN clubs c ON c.name = p.club;
 
-/*
----------------------------------------------------------------------
- Check: expected clubs_count = 6 and posts_count = 12.
- If both are 0, the demo users were not created yet (run the seeder).
----------------------------------------------------------------------
-*/
+-- ---------------------------------------------------------------------
+-- Seed interests (demo). Student B is interested in Programming Club,
+-- Student A in Data Science Club. Student A can submit to Programming
+-- Club live during the demo.
+-- ---------------------------------------------------------------------
+INSERT INTO club_interests (club_id, user_id, message, status, created_at)
+SELECT c.id, u.id, i.message, i.status, i.created_at
+FROM (
+    SELECT 'Programming Club' AS club, 'student.b@example.test' AS email,
+           'I would like to join the competition preparation sessions.' AS message,
+           'new' AS status, '2026-12-09 13:00:00' AS created_at
+    UNION ALL
+    SELECT 'Data Science Club', 'student.a@example.test',
+           'Interested in the Pandas workshop and Kaggle teams.',
+           'new', '2026-12-07 10:00:00'
+) AS i
+JOIN clubs c ON c.name = i.club
+JOIN users u ON u.email = i.email;
 
+-- ---------------------------------------------------------------------
+-- Check: expected clubs_count = 6, posts_count = 12, interests_count = 2.
+-- If they are 0, the demo users were not created yet (run the seeder).
+-- ---------------------------------------------------------------------
 SELECT
-    (SELECT COUNT(*) FROM clubs)      AS clubs_count,
-    (SELECT COUNT(*) FROM club_posts) AS posts_count;
+    (SELECT COUNT(*) FROM clubs)          AS clubs_count,
+    (SELECT COUNT(*) FROM club_posts)     AS posts_count,
+    (SELECT COUNT(*) FROM club_interests) AS interests_count;

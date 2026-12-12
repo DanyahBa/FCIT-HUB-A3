@@ -1,4 +1,5 @@
 /* FCIT Student Hub — Team A3 Student Clubs styles.
+   Builds on the shared common.css variables; does not override shared rules. */
 
 /* Elements with the HTML "hidden" attribute must stay hidden even if a class sets display. */
 [hidden] { display: none !important; }
@@ -31,6 +32,7 @@
 .field input.invalid, .field select.invalid, .field textarea.invalid { border-color: #c4473a; box-shadow: 0 0 0 3px rgba(196,71,58,.12); }
 .field-error { color: #b23a2c; font-size: .76rem; min-height: 1em; }
 .field-hint { color: var(--muted); font-size: .75rem; }
+.field-foot { display: flex; justify-content: space-between; gap: 10px; }
 .filter-form .button { margin-top: 26px; }
 
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
@@ -38,23 +40,47 @@
 .chip:hover { border-color: #9bcac8; color: var(--primary); }
 .chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
 
+/* ---------- Banners (focus-area gradient + optional approved image) ---------- */
+.club-banner {
+  position: relative; overflow: hidden;
+  background-color: #0b5f69;
+  background-image:
+    radial-gradient(circle at 85% 20%, rgba(255,255,255,.18) 0 14%, transparent 15%),
+    radial-gradient(circle at 12% 110%, rgba(255,255,255,.12) 0 22%, transparent 23%),
+    linear-gradient(130deg, var(--banner-a, #0b6f77), var(--banner-b, #043e50));
+}
+.club-banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s ease; }
+.club-banner.has-image img { opacity: 1; }
+.club-banner[data-category="Programming"] { --banner-a: #0b6f77; --banner-b: #043e50; }
+.club-banner[data-category="Artificial Intelligence"] { --banner-a: #5b4bb7; --banner-b: #272068; }
+.club-banner[data-category="Developer Community"] { --banner-a: #2f7de1; --banner-b: #123f86; }
+.club-banner[data-category="Data Science"] { --banner-a: #d0841f; --banner-b: #7f420a; }
+.club-banner[data-category="Databases"] { --banner-a: #b8483a; --banner-b: #641c13; }
+.club-banner[data-category="Engineering & Technology"] { --banner-a: #3a6f96; --banner-b: #13344f; }
+
+.card-banner { height: 82px; margin: -23px -23px 2px; border-radius: var(--radius) var(--radius) 0 0; }
+.club-banner.large { height: 190px; border-radius: 18px; margin: 4px 0 0; }
+
 /* ---------- Results ---------- */
 .results-head { display: flex; justify-content: space-between; align-items: center; margin: 22px 0 12px; }
 .result-count { margin: 0; font-size: .86rem; color: var(--muted); font-weight: 650; }
 
-.club-grid .module-card { min-height: 230px; }
-.club-card .card-top { gap: 10px; }
+.club-grid .module-card { min-height: 290px; }
+.club-card { overflow: hidden; }
+.club-card .card-top { gap: 10px; margin-top: -34px; align-items: flex-end; position: relative; }
+.club-card .card-top .badge { margin-bottom: 2px; }
 .club-avatar {
   width: 47px; height: 47px; border-radius: 13px; display: grid; place-items: center;
   background: linear-gradient(140deg, #0b6f77, #043e50); color: #fff; font-weight: 850; letter-spacing: -.03em; font-size: .95rem; flex-shrink: 0;
 }
+.club-card .club-avatar { border: 3px solid #fff; width: 52px; height: 52px; box-shadow: 0 4px 12px rgba(4,62,80,.18); }
 .club-avatar.large { width: 72px; height: 72px; border-radius: 18px; font-size: 1.35rem; }
 .club-card p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .club-card .card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; font-size: .78rem; color: var(--muted); }
 .club-card mark { background: #fbe8bf; color: inherit; border-radius: 3px; padding: 0 2px; }
 
 /* skeleton while loading */
-.skeleton { min-height: 230px; border-radius: var(--radius); background: linear-gradient(90deg, #eef4f6 25%, #f7fafb 50%, #eef4f6 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; border: 1px solid var(--line); }
+.skeleton { min-height: 290px; border-radius: var(--radius); background: linear-gradient(90deg, #eef4f6 25%, #f7fafb 50%, #eef4f6 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; border: 1px solid var(--line); }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
 .state-box { margin-top: 18px; border: 2px dashed #c6dbe1; border-radius: 14px; padding: 28px; text-align: center; color: var(--muted); background: #fbfdfd; display: flex; flex-direction: column; gap: 4px; }
@@ -62,7 +88,10 @@
 .state-box.error { border-style: solid; border-color: #f0c8c2; background: #fdf4f2; color: #8c2a1e; }
 
 /* ---------- Profile page ---------- */
-.profile-head { display: flex; gap: 20px; align-items: center; }
+.profile-intro { padding-top: 34px; }
+.profile-head { display: flex; gap: 20px; align-items: flex-end; margin-top: -40px; padding-left: 22px; position: relative; }
+.profile-head .club-avatar.large { border: 4px solid #fff; box-shadow: 0 6px 18px rgba(4,62,80,.2); }
+.profile-title { padding-top: 46px; }
 .profile-title h1 { margin: 8px 0 2px; }
 .profile-meta { margin: 0; color: var(--muted); font-size: .88rem; }
 .profile-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
@@ -78,6 +107,17 @@
 .contact-line a { word-break: break-all; }
 .back-link { display: inline-block; margin-top: 8px; font-weight: 750; font-size: .86rem; text-decoration: none; }
 
+/* ---------- Membership interest ---------- */
+.interest-panel { border-top: 4px solid var(--accent); }
+.interest-panel .interest-count { margin: -4px 0 12px; font-size: .84rem; font-weight: 700; color: var(--primary-dark); }
+.interest-state { margin: 0 0 12px; }
+.interest-form .field { margin-bottom: 10px; }
+.interest-form textarea { min-height: 84px; }
+.interest-message { margin: 0 0 12px; padding: 10px 12px; border-left: 3px solid var(--line); background: #f8fbfc; border-radius: 0 8px 8px 0; color: #3d5966; font-size: .88rem; }
+.interest-notice { margin-bottom: 12px; padding: 9px 12px; border-radius: 9px; font-size: .84rem; font-weight: 650; background: var(--slate-soft); color: var(--ink); }
+.interest-notice.success { background: #dcf3e6; color: #1f6b43; }
+.interest-notice.error { background: #fdf4f2; color: #8c2a1e; }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 970px) {
   .profile-grid { grid-template-columns: 1fr; }
@@ -85,6 +125,8 @@
 @media (max-width: 690px) {
   .filter-form { grid-template-columns: 1fr; }
   .filter-form .button { margin-top: 0; }
-  .profile-head { align-items: flex-start; }
-  .club-avatar.large { width: 56px; height: 56px; font-size: 1.1rem; }
+  .club-banner.large { height: 130px; }
+  .profile-head { padding-left: 12px; gap: 14px; }
+  .profile-title { padding-top: 44px; }
+  .club-avatar.large { width: 60px; height: 60px; font-size: 1.1rem; }
 }

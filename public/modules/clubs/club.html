@@ -19,9 +19,10 @@
     </div>
   </header>
 
-  <div class="module-intro">
+  <div class="module-intro profile-intro">
     <div class="container">
       <div class="crumb"><a href="../../index.html">Home</a> / <a href="index.html">Student Clubs</a> / <span id="crumbName">Club</span></div>
+      <div class="club-banner large" id="clubBanner" aria-hidden="true"></div>
       <div class="profile-head">
         <div class="club-avatar large" id="clubAvatar" aria-hidden="true">…</div>
         <div class="profile-title">
@@ -55,7 +56,13 @@
       </section>
 
       <aside>
-        <article class="panel">
+        <article class="panel interest-panel" id="interestPanel" aria-labelledby="interestHeading">
+          <div class="small-note">Membership</div>
+          <h3 id="interestHeading">Join this club</h3>
+          <p class="interest-count" id="interestCount"></p>
+          <div id="interestBody" aria-live="polite"></div>
+        </article>
+        <article class="panel" style="margin-top:16px">
           <div class="small-note">About the club</div>
           <h3>Introduction</h3>
           <p id="clubDescription"></p>

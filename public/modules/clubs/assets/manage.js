@@ -1,39 +1,11 @@
 /* FCIT Student Hub — Team A3: club management page (manage.php).
- * Loaded AFTER clubs.js and reuses its helpers: apiGet, el, initials, formatDate, safeUrl, CLUBS_API.
- * Every change is sent with fetch() as JSON + the CSRF token. The PHP API checks
- * permission and club ownership again, so hiding buttons here is only for usability.
+ Loaded AFTER clubs.js and reuses its helpers: apiGet, apiPost, el, initials, formatDate, safeUrl, fillBanner.
+ Every change is sent with fetch() as JSON + the CSRF token. The PHP API checks
+ permission and club ownership again, so hiding buttons here is only for usability.
  */
 'use strict';
 
 const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.content || '';
-
-/** POST a JSON action to the clubs API. Throws an Error (with .status) on failure. */
-async function apiPost(payload) {
-  const response = await fetch(CLUBS_API, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      'X-CSRF-Token': CSRF_TOKEN,
-    },
-    body: JSON.stringify(payload),
-  });
-  let body;
-  try {
-    body = await response.json();
-  } catch (e) {
-    const error = new Error('The server returned an invalid response.');
-    error.status = response.status;
-    throw error;
-  }
-  if (!body.success) {
-    const error = new Error(body.message || 'Request failed.');
-    error.status = response.status;
-    throw error;
-  }
-  return body;
-}
 
 function initManage() {
   const isAdmin = document.body.dataset.isAdmin === '1';
@@ -54,9 +26,19 @@ function initManage() {
   const clubCategory = document.getElementById('clubCategory');
   const clubDescription = document.getElementById('clubDescription');
   const clubContact = document.getElementById('clubContact');
+  const clubBannerUrl = document.getElementById('clubBannerUrl');
+  const bannerHostsHint = document.getElementById('bannerHosts');
+  const bannerPreview = document.getElementById('bannerPreview');
+  const bannerPreviewNote = document.getElementById('bannerPreviewNote');
   const clubSaveBtn = document.getElementById('clubSaveBtn');
   const clubCancelBtn = document.getElementById('clubCancelBtn');
   const clubArchiveBtn = document.getElementById('clubArchiveBtn');
+
+  const interestsPanel = document.getElementById('interestsPanel');
+  const interestSummary = document.getElementById('interestSummary');
+  const interestFilter = document.getElementById('interestFilter');
+  const interestList = document.getElementById('interestList');
+  const noInterests = document.getElementById('noInterests');
 
   const postsPanel = document.getElementById('postsPanel');
   const postSummary = document.getElementById('postSummary');
@@ -66,7 +48,7 @@ function initManage() {
   const postBody = document.getElementById('postBody');
   const postSaveBtn = document.getElementById('postSaveBtn');
   const postCancelBtn = document.getElementById('postCancelBtn');
-  const postFilter = document.querySelector('.post-filter');
+  const postFilter = document.getElementById('postFilter');
   const postList = document.getElementById('managePostList');
   const noPosts = document.getElementById('noPosts');
 
@@ -74,9 +56,13 @@ function initManage() {
   let clubs = [];
   let selectedClub = null;   // null while creating a new club
   let posts = [];
-  let statusFilter = 'all';
+  let interests = [];
+  let bannerHosts = [];
+  let postStatusFilter = 'all';
+  let interestStatusFilter = 'all';
   let editingPostId = null;
   let toastTimer = null;
+  let previewTimer = null;
 
   // ---- Small UI helpers ----
   function toast(message, isError = false) {
@@ -94,6 +80,10 @@ function initManage() {
       return;
     }
     toast(error.message, true);
+  }
+
+  function post(payload) {
+    return apiPost(payload, CSRF_TOKEN);
   }
 
   function setBusy(button, busy, busyText) {
@@ -131,6 +121,36 @@ function initManage() {
     input.addEventListener('input', () => setFieldError(input, ''));
   }
 
+  // ---- Banner link: approved hosts + live preview ----
+  function isApprovedBanner(value) {
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && bannerHosts.includes(url.hostname.toLowerCase()) && value.length <= 500;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function updateBannerPreview() {
+    const value = clubBannerUrl.value.trim();
+    const category = clubCategory.value;
+    if (value && !isApprovedBanner(value)) {
+      fillBanner(bannerPreview, { category, banner_url: null });
+      bannerPreviewNote.textContent = 'This link is not from an approved host, so it cannot be saved.';
+      return;
+    }
+    fillBanner(bannerPreview, { category, banner_url: value || null });
+    bannerPreviewNote.textContent = value
+      ? 'Preview of your banner image. If the image cannot load, the focus-area banner is shown.'
+      : 'Preview. Without an image, the focus-area banner is shown.';
+  }
+
+  clubBannerUrl.addEventListener('input', () => {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(updateBannerPreview, 400);
+  });
+  clubCategory.addEventListener('change', updateBannerPreview);
+
   // ---- Client-side validation (mirrors the PHP rules) ----
   function validateClubForm() {
     clearErrors(clubForm);
@@ -139,6 +159,7 @@ function initManage() {
       category: clubCategory.value,
       description: clubDescription.value.trim(),
       contact_url: clubContact.value.trim(),
+      banner_url: clubBannerUrl.value.trim(),
     };
     let firstInvalid = null;
     const fail = (input, message) => {
@@ -153,6 +174,9 @@ function initManage() {
     }
     if (data.contact_url && !safeUrl(data.contact_url)) {
       fail(clubContact, 'Enter a full link starting with http:// or https://');
+    }
+    if (data.banner_url && !isApprovedBanner(data.banner_url)) {
+      fail(clubBannerUrl, 'Use an https image link from: ' + bannerHosts.join(', '));
     }
     if (firstInvalid) {
       firstInvalid.focus();
@@ -198,6 +222,9 @@ function initManage() {
           el('strong', { text: club.name }),
           el('small', { class: club.status === 'archived' ? 'archived' : '', text: statusText }),
         ]),
+        club.new_interest_count > 0
+          ? el('span', { class: 'new-count', title: 'New membership requests', text: String(club.new_interest_count) })
+          : null,
       ]);
       button.addEventListener('click', () => selectClub(club.id));
       clubList.append(el('li', {}, [button]));
@@ -217,6 +244,7 @@ function initManage() {
       } else {
         clubPanel.hidden = true;
         postsPanel.hidden = true;
+        interestsPanel.hidden = true;
         renderClubList();
       }
     } catch (error) {
@@ -232,7 +260,9 @@ function initManage() {
     clubCategory.value = club ? club.category : '';
     clubDescription.value = club ? club.description : '';
     clubContact.value = club && club.contact_url ? club.contact_url : '';
+    clubBannerUrl.value = club && club.banner_url ? club.banner_url : '';
     updateCounter(clubDescription);
+    updateBannerPreview();
   }
 
   async function selectClub(id) {
@@ -258,10 +288,12 @@ function initManage() {
     renderClubList();
 
     resetPostForm();
-    statusFilter = 'all';
+    postStatusFilter = 'all';
+    interestStatusFilter = 'all';
     postForm.hidden = club.status === 'archived';
     postsPanel.hidden = false;
-    await loadPosts();
+    interestsPanel.hidden = false;
+    await Promise.all([loadPosts(), loadInterests()]);
   }
 
   function startCreate() {
@@ -269,6 +301,7 @@ function initManage() {
     history.replaceState(null, '', window.location.pathname);
     clubPanel.hidden = false;
     postsPanel.hidden = true;
+    interestsPanel.hidden = true;
     noClubs.hidden = true;
     clubFormMode.textContent = 'New club';
     clubFormTitle.textContent = 'Create a club profile';
@@ -293,7 +326,7 @@ function initManage() {
       const payload = creating
         ? { action: 'create_club', ...data }
         : { action: 'update_club', id: selectedClub.id, ...data };
-      const result = await apiPost(payload);
+      const result = await post(payload);
       toast(result.message);
       setBusy(clubSaveBtn, false);
       await loadClubs(result.data.id);
@@ -316,7 +349,7 @@ function initManage() {
     if (!window.confirm(question)) return;
     setBusy(clubArchiveBtn, true, archiving ? 'Archiving…' : 'Restoring…');
     try {
-      const result = await apiPost({ action: archiving ? 'archive_club' : 'restore_club', id: selectedClub.id });
+      const result = await post({ action: archiving ? 'archive_club' : 'restore_club', id: selectedClub.id });
       toast(result.message);
       setBusy(clubArchiveBtn, false);
       await loadClubs(selectedClub.id);
@@ -327,6 +360,90 @@ function initManage() {
   });
 
   newClubBtn.addEventListener('click', startCreate);
+
+  // ---- Membership interests ----
+  const INTEREST_LABELS = { new: 'New', contacted: 'Contacted', archived: 'Archived' };
+
+  function interestButtons(interest) {
+    const actions = interest.status === 'new'
+      ? [['contacted', 'Mark contacted', 'button solid small'], ['archived', 'Archive', 'button danger small']]
+      : interest.status === 'contacted'
+        ? [['new', 'Mark new', 'button ghost small'], ['archived', 'Archive', 'button danger small']]
+        : [['new', 'Reopen', 'button soft small']];
+    return actions.map(([status, label, cls]) => {
+      const button = el('button', { type: 'button', class: cls, text: label });
+      button.addEventListener('click', () => updateInterest(interest, status, button));
+      return button;
+    });
+  }
+
+  function renderInterests() {
+    const counts = { new: 0, contacted: 0, archived: 0 };
+    for (const item of interests) counts[item.status] = (counts[item.status] || 0) + 1;
+    interestSummary.textContent = counts.new + ' new · ' + counts.contacted + ' contacted · ' + counts.archived + ' archived';
+
+    if (selectedClub) {
+      selectedClub.new_interest_count = counts.new;
+      renderClubList();
+    }
+
+    for (const chip of interestFilter.querySelectorAll('.chip')) {
+      chip.setAttribute('aria-pressed', String(chip.dataset.status === interestStatusFilter));
+    }
+
+    const visible = interestStatusFilter === 'all'
+      ? interests
+      : interests.filter((item) => item.status === interestStatusFilter);
+
+    interestList.replaceChildren(...visible.map((item) => {
+      const emailLink = el('a', { href: 'mailto:' + item.student_email, text: item.student_email });
+      return el('li', { class: 'interest-row status-' + item.status + (item.status === 'archived' ? ' archived' : '') }, [
+        el('div', {}, [
+          el('div', { class: 'interest-head' }, [
+            el('h4', { text: item.student_name }),
+            el('span', { class: 'badge status-badge ' + item.status, text: INTEREST_LABELS[item.status] || item.status }),
+          ]),
+          el('div', { class: 'post-meta', text: 'Sent ' + formatDate(item.created_at) }),
+          emailLink,
+          item.message
+            ? el('p', { class: 'interest-text', text: item.message })
+            : el('p', { class: 'interest-text empty', text: 'No message.' }),
+        ]),
+        el('div', { class: 'post-buttons' }, interestButtons(item)),
+      ]);
+    }));
+    noInterests.hidden = visible.length > 0;
+  }
+
+  async function loadInterests() {
+    if (!selectedClub) return;
+    try {
+      interests = await apiGet({ action: 'manage_interests', club_id: selectedClub.id });
+      renderInterests();
+    } catch (error) {
+      interestList.replaceChildren();
+      handleError(error);
+    }
+  }
+
+  async function updateInterest(interest, status, button) {
+    setBusy(button, true, '…');
+    try {
+      const result = await post({ action: 'update_interest', id: interest.id, status });
+      toast(result.message);
+      await loadInterests();
+    } catch (error) {
+      setBusy(button, false);
+      handleError(error);
+    }
+  }
+
+  interestFilter.addEventListener('click', (event) => {
+    const chip = event.target.closest('.chip');
+    if (!chip) return;
+    interestStatusFilter = chip.dataset.status;
+    renderInterests();
+  });
 
   // ---- Posts ----
   function resetPostForm() {
@@ -341,16 +458,16 @@ function initManage() {
     postCancelBtn.hidden = true;
   }
 
-  function startEditPost(post) {
-    editingPostId = post.id;
+  function startEditPost(item) {
+    editingPostId = item.id;
     postForm.hidden = false;
     clearErrors(postForm);
-    postTitle.value = post.title;
-    postBody.value = post.body;
+    postTitle.value = item.title;
+    postBody.value = item.body;
     updateCounter(postTitle);
     updateCounter(postBody);
     postForm.classList.add('editing');
-    postFormTitle.textContent = 'Editing: ' + post.title;
+    postFormTitle.textContent = 'Editing: ' + item.title;
     postSaveBtn.textContent = 'Save post';
     postCancelBtn.hidden = false;
     postForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -362,29 +479,29 @@ function initManage() {
     postSummary.textContent = published + ' published · ' + (posts.length - published) + ' archived';
 
     for (const chip of postFilter.querySelectorAll('.chip')) {
-      chip.setAttribute('aria-pressed', String(chip.dataset.status === statusFilter));
+      chip.setAttribute('aria-pressed', String(chip.dataset.status === postStatusFilter));
     }
 
-    const visible = statusFilter === 'all' ? posts : posts.filter((p) => p.status === statusFilter);
-    postList.replaceChildren(...visible.map((post) => {
-      const archived = post.status === 'archived';
+    const visible = postStatusFilter === 'all' ? posts : posts.filter((p) => p.status === postStatusFilter);
+    postList.replaceChildren(...visible.map((item) => {
+      const archived = item.status === 'archived';
       const editBtn = el('button', { type: 'button', class: 'button ghost small', text: 'Edit' });
       const toggleBtn = el('button', {
         type: 'button',
         class: archived ? 'button soft small' : 'button danger small',
         text: archived ? 'Restore' : 'Archive',
       });
-      editBtn.addEventListener('click', () => startEditPost(post));
-      toggleBtn.addEventListener('click', () => togglePost(post, toggleBtn));
+      editBtn.addEventListener('click', () => startEditPost(item));
+      toggleBtn.addEventListener('click', () => togglePost(item, toggleBtn));
 
       return el('li', { class: 'manage-post' + (archived ? ' archived' : '') }, [
         el('div', {}, [
-          el('h4', { text: post.title }),
+          el('h4', { text: item.title }),
           el('div', {
             class: 'post-meta',
-            text: formatDate(post.created_at) + ' · ' + post.author_name + (archived ? ' · Archived (hidden from public)' : ' · Published'),
+            text: formatDate(item.created_at) + ' · ' + item.author_name + (archived ? ' · Archived (hidden from public)' : ' · Published'),
           }),
-          el('p', { text: post.body }),
+          el('p', { text: item.body }),
         ]),
         el('div', { class: 'post-buttons' }, [editBtn, toggleBtn]),
       ]);
@@ -403,14 +520,14 @@ function initManage() {
     }
   }
 
-  async function togglePost(post, button) {
-    const archiving = post.status !== 'archived';
-    if (archiving && !window.confirm('Archive "' + post.title + '"? It will be hidden from the club profile.')) return;
+  async function togglePost(item, button) {
+    const archiving = item.status !== 'archived';
+    if (archiving && !window.confirm('Archive "' + item.title + '"? It will be hidden from the club profile.')) return;
     setBusy(button, true, '…');
     try {
-      const result = await apiPost({ action: archiving ? 'archive_post' : 'restore_post', id: post.id });
+      const result = await post({ action: archiving ? 'archive_post' : 'restore_post', id: item.id });
       toast(result.message);
-      if (editingPostId === post.id) resetPostForm();
+      if (editingPostId === item.id) resetPostForm();
       await loadPosts();
     } catch (error) {
       setBusy(button, false);
@@ -429,11 +546,11 @@ function initManage() {
       const payload = editing
         ? { action: 'update_post', id: editingPostId, ...data }
         : { action: 'create_post', club_id: selectedClub.id, ...data };
-      const result = await apiPost(payload);
+      const result = await post(payload);
       toast(result.message);
       setBusy(postSaveBtn, false);
       resetPostForm();
-      statusFilter = 'all';
+      postStatusFilter = 'all';
       await loadPosts();
       const first = postList.querySelector('.manage-post');
       if (first && !editing) first.classList.add('new');
@@ -448,15 +565,20 @@ function initManage() {
   postFilter.addEventListener('click', (event) => {
     const chip = event.target.closest('.chip');
     if (!chip) return;
-    statusFilter = chip.dataset.status;
+    postStatusFilter = chip.dataset.status;
     renderPosts();
   });
 
   // ---- Start ----
   (async () => {
     try {
-      const categories = await apiGet({ action: 'categories' });
+      const [categories, hosts] = await Promise.all([
+        apiGet({ action: 'categories' }),
+        apiGet({ action: 'banner_hosts' }),
+      ]);
       for (const name of categories) clubCategory.append(el('option', { value: name, text: name }));
+      bannerHosts = hosts;
+      bannerHostsHint.textContent = 'Approved hosts (https only): ' + hosts.join(', ');
     } catch (error) {
       handleError(error);
     }
