@@ -1,0 +1,90 @@
+/* FCIT Student Hub — Team A3 Student Clubs styles.
+
+/* Elements with the HTML "hidden" attribute must stay hidden even if a class sets display. */
+[hidden] { display: none !important; }
+
+/* ---------- Account bar ---------- */
+.account-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; font-size: .88rem; color: var(--muted); min-height: 42px; }
+.account-bar strong { color: var(--ink); }
+.button.solid { background: var(--primary); color: #fff; }
+.button.solid:hover { background: var(--primary-dark); text-decoration: none; }
+.button.soft { background: var(--teal-soft); color: var(--primary-dark); }
+.button.soft:hover { background: #cdeee8; text-decoration: none; }
+.button.ghost { background: #fff; border-color: var(--line); color: var(--ink); }
+.button.ghost:hover { border-color: #9bcac8; }
+.button.small { padding: 8px 13px; font-size: .8rem; }
+.button.danger { background: #fff; border-color: #f0c8c2; color: #9b2c1f; }
+.button.danger:hover { background: #fdf1ef; }
+.button:disabled { opacity: .55; cursor: not-allowed; }
+
+/* ---------- Toolbar ---------- */
+.clubs-toolbar { margin-top: 30px; padding: 20px 22px; }
+.filter-form { display: grid; grid-template-columns: 1.6fr 1fr auto; gap: 14px; align-items: start; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: .8rem; font-weight: 750; color: var(--ink); }
+.field input, .field select, .field textarea {
+  width: 100%; padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px;
+  background: #fff; color: var(--ink);
+}
+.field textarea { resize: vertical; min-height: 110px; }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 0 3px rgba(7,107,112,.15); }
+.field input.invalid, .field select.invalid, .field textarea.invalid { border-color: #c4473a; box-shadow: 0 0 0 3px rgba(196,71,58,.12); }
+.field-error { color: #b23a2c; font-size: .76rem; min-height: 1em; }
+.field-hint { color: var(--muted); font-size: .75rem; }
+.filter-form .button { margin-top: 26px; }
+
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.chip { border: 1px solid var(--line); background: #fff; color: #3c5666; border-radius: 999px; padding: 6px 13px; font-size: .78rem; font-weight: 700; }
+.chip:hover { border-color: #9bcac8; color: var(--primary); }
+.chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+/* ---------- Results ---------- */
+.results-head { display: flex; justify-content: space-between; align-items: center; margin: 22px 0 12px; }
+.result-count { margin: 0; font-size: .86rem; color: var(--muted); font-weight: 650; }
+
+.club-grid .module-card { min-height: 230px; }
+.club-card .card-top { gap: 10px; }
+.club-avatar {
+  width: 47px; height: 47px; border-radius: 13px; display: grid; place-items: center;
+  background: linear-gradient(140deg, #0b6f77, #043e50); color: #fff; font-weight: 850; letter-spacing: -.03em; font-size: .95rem; flex-shrink: 0;
+}
+.club-avatar.large { width: 72px; height: 72px; border-radius: 18px; font-size: 1.35rem; }
+.club-card p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.club-card .card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: auto; font-size: .78rem; color: var(--muted); }
+.club-card mark { background: #fbe8bf; color: inherit; border-radius: 3px; padding: 0 2px; }
+
+/* skeleton while loading */
+.skeleton { min-height: 230px; border-radius: var(--radius); background: linear-gradient(90deg, #eef4f6 25%, #f7fafb 50%, #eef4f6 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; border: 1px solid var(--line); }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+.state-box { margin-top: 18px; border: 2px dashed #c6dbe1; border-radius: 14px; padding: 28px; text-align: center; color: var(--muted); background: #fbfdfd; display: flex; flex-direction: column; gap: 4px; }
+.state-box b { color: var(--ink); }
+.state-box.error { border-style: solid; border-color: #f0c8c2; background: #fdf4f2; color: #8c2a1e; }
+
+/* ---------- Profile page ---------- */
+.profile-head { display: flex; gap: 20px; align-items: center; }
+.profile-title h1 { margin: 8px 0 2px; }
+.profile-meta { margin: 0; color: var(--muted); font-size: .88rem; }
+.profile-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.archived-badge { background: #fdecd0; color: #8a5a0b; margin-left: 6px; }
+.profile-grid { display: grid; grid-template-columns: 1.4fr .8fr; gap: 24px; margin-top: 34px; }
+.post-list { display: flex; flex-direction: column; gap: 14px; }
+.post-card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; border-left: 4px solid var(--primary); }
+.post-card h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.post-card .post-meta { font-size: .76rem; color: var(--muted); margin-bottom: 8px; }
+.post-card p { margin: 0; color: #3d5966; font-size: .93rem; white-space: pre-line; }
+.post-card.new { animation: flash 1.6s ease; }
+@keyframes flash { from { background: #fff7e3; } to { background: var(--paper); } }
+.contact-line a { word-break: break-all; }
+.back-link { display: inline-block; margin-top: 8px; font-weight: 750; font-size: .86rem; text-decoration: none; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 970px) {
+  .profile-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 690px) {
+  .filter-form { grid-template-columns: 1fr; }
+  .filter-form .button { margin-top: 0; }
+  .profile-head { align-items: flex-start; }
+  .club-avatar.large { width: 56px; height: 56px; font-size: 1.1rem; }
+}
